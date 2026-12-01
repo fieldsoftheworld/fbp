@@ -5,10 +5,11 @@ its pixels look like boundary, and otherwise the two regions merge.
 """
 
 from dataclasses import dataclass
-from typing import Literal, override
+from typing import Literal
 
 import numpy as np
 from scipy.ndimage import binary_dilation
+from typing_extensions import override
 
 from fbp.core.merge import merge_by_lines
 from fbp.core.regions import pairs_at_lines, watershed_regions

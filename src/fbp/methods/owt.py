@@ -19,9 +19,9 @@ pixels seeds first on real data. ``mode="min"`` avoids the offset entirely.
 """
 
 from dataclasses import dataclass
-from typing import override
 
 import numpy as np
+from typing_extensions import override
 
 from fbp.core.merge import merge_hierarchy
 from fbp.core.regions import pairs_at_lines, watershed_regions

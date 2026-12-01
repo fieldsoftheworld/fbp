@@ -7,9 +7,9 @@ watershed region back together. This reproduces FTP's polygon count exactly (see
 """
 
 from dataclasses import dataclass
-from typing import override
 
 import numpy as np
+from typing_extensions import override
 
 from fbp.core.regions import components, watershed_regions
 from fbp.core.surfaces import boundary_distance

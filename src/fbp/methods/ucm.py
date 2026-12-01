@@ -8,9 +8,9 @@ adjacency while it is below ``merge_threshold``.
 """
 
 from dataclasses import dataclass
-from typing import override
 
 import numpy as np
+from typing_extensions import override
 
 from fbp.core.merge import merge_hierarchy
 from fbp.core.regions import watershed_regions

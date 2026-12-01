@@ -8,11 +8,11 @@ by connected components.
 """
 
 from dataclasses import dataclass
-from typing import override
 
 import numpy as np
 from scipy.ndimage import label as ndi_label
 from skimage.segmentation import watershed
+from typing_extensions import override
 
 from fbp.core.surfaces import boundary_distance
 from fbp.methods.base import Method

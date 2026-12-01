@@ -1,10 +1,10 @@
 """Extent and boundary thresholds, as in DECODE."""
 
 from dataclasses import dataclass
-from typing import override
 
 import numpy as np
 from scipy.ndimage import label as ndi_label
+from typing_extensions import override
 
 from fbp.methods.base import Method
 
