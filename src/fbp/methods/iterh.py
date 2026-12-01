@@ -7,10 +7,10 @@ it runs on that region's padded bounding box rather than the full image.
 """
 
 from dataclasses import dataclass
-from typing import override
 
 import numpy as np
 from scipy.ndimage import find_objects
+from typing_extensions import override
 
 from fbp.core.regions import relabel_dense, watershed_regions
 from fbp.core.surfaces import boundary_distance

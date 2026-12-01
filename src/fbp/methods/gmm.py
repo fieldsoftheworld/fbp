@@ -8,11 +8,11 @@ eval-time concern; this method only consumes the two already-fitted numbers.
 """
 
 from dataclasses import dataclass
-from typing import override
 
 import numpy as np
 from scipy.ndimage import label as ndi_label
 from skimage.morphology import thin
+from typing_extensions import override
 
 from fbp.methods.base import Method
 

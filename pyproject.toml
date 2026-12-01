@@ -9,12 +9,13 @@ description = "Field boundary prediction post-processing algorithms"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-requires-python = ">=3.12"
+requires-python = ">=3.11"
 authors = [{ name = "Isaac Corley", email = "isaac.corley@taylorgeospatial.org" }]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Science/Research",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
@@ -24,6 +25,7 @@ dependencies = [
     "numpy>=1.26",
     "scikit-image>=0.22",
     "scipy>=1.11",
+    "typing-extensions>=4.6",
 ]
 
 [project.optional-dependencies]
@@ -46,7 +48,7 @@ Repository = "https://github.com/fieldsoftheworld/fbp"
 where = ["src"]
 
 [tool.ruff]
-target-version = "py312"
+target-version = "py311"
 line-length = 88
 src = ["src", "tests"]
 
@@ -105,7 +107,7 @@ exclude_also = [
 ]
 
 [tool.ty.environment]
-python-version = "3.12"
+python-version = "3.11"
 root = ["src", "tests"]
 
 [tool.ty.src]
