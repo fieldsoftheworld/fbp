@@ -95,6 +95,12 @@ levels. This needs the `fast` extra (SimpleITK and numba):
 pip install 'ftw-fbp[fast]'
 ```
 
+The fast backend also keeps peak memory down, since memory is what limits how many
+workers fit on a node. It converts surfaces to integer levels in row blocks instead
+of through full-size float copies, and its watershed queue holds only live entries.
+On the 9,216 x 9,216 windows of tile `15TVG_0_0`, `FTW_2E` peaks at 4.1 GiB instead
+of 7.6 GiB in 0.2, with the same labels.
+
 On the published probability rasters, `FTW_2E` reproduces the published raw outlines.
 It matches all 112 fields pixel for pixel on a 10 km window of tile `15TVG_0_0`
 (Iowa), and 647 of 648 fields (99.7% pixel for pixel) on tile `35MRT_0_0` (Rwanda).
