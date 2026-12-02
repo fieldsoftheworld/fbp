@@ -5,6 +5,8 @@ from scipy.ndimage import binary_dilation
 from scipy.ndimage import label as ndi_label
 from skimage.filters import threshold_otsu
 
+from fbp.core.regions import label_counts
+
 
 def foreground(seg: np.ndarray, prob: np.ndarray, rule: str | float) -> np.ndarray:
     """Foreground mask for a ``Method.foreground`` rule.
@@ -27,23 +29,40 @@ def foreground(seg: np.ndarray, prob: np.ndarray, rule: str | float) -> np.ndarr
 
 def drop_low_field(inst: np.ndarray, pf: np.ndarray, min_mean: float) -> np.ndarray:
     """Drop parcels whose mean field probability is under ``min_mean``."""
-    labels = inst.ravel()
-    total = np.bincount(labels, weights=pf.ravel().astype(np.float64))
-    mean = total / np.maximum(np.bincount(labels), 1)
-    return np.where(mean[inst] >= min_mean, inst, 0).astype(np.int32, copy=False)
+    total, count = _label_sums(inst, pf)
+    keep = total / np.maximum(count, 1) >= min_mean
+    return np.where(keep[inst], inst, 0).astype(np.int32, copy=False)
+
+
+def _label_sums(inst: np.ndarray, w: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Per-label float64 sum of ``w`` and pixel count.
+
+    With the fast backend installed this is one pass with no copies; otherwise
+    ``np.bincount``, which first copies the labels to int64 and ``w`` to float64. Both
+    add the pixels of each label in scan order in float64, so the sums are identical.
+    """
+    try:
+        from fbp.core.fast_morph import label_sums  # noqa: PLC0415  (optional extra)
+    except ImportError:
+        labels = inst.ravel()
+        return np.bincount(labels, weights=w.ravel().astype(np.float64)), np.bincount(
+            labels
+        )
+    return label_sums(inst, w, int(inst.max(initial=0)) + 1)
 
 
 def drop_small(inst: np.ndarray, min_area: int) -> np.ndarray:
     """Remove parcels below ``min_area`` pixels and relabel."""
     if min_area <= 0:
         return inst
-    ids, counts = np.unique(inst[inst > 0], return_counts=True)
-    small = ids[counts < min_area]
-    if not len(small):
+    count = label_counts(inst)
+    small = (count > 0) & (count < min_area)
+    small[0] = False
+    if not small.any():
         return inst
-    out = inst.copy()
-    out[np.isin(out, small)] = 0
-    dense, _ = ndi_label(out > 0)
+    keep = inst > 0
+    keep &= ~small[inst]
+    dense, _ = ndi_label(keep)
     return dense.astype(np.int32, copy=False)
 
 
