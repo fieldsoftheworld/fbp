@@ -85,12 +85,32 @@ class _Instances:
             self.touch[a] = self.touch[a] or self.touch[b]
         return a
 
-    def roots(self, ids: np.ndarray) -> np.ndarray:
-        """Root of every id in ``ids`` (any shape)."""
-        uniq, inv = np.unique(ids, return_inverse=True)
-        return np.array([self.find(int(g)) for g in uniq], np.int64)[inv].reshape(
-            ids.shape
-        )
+    def root_table(self) -> np.ndarray:
+        """Root of every id so far, as int32 (pointer jumping; ``parent`` is untouched).
+
+        Ids never reach 2**31: each is one parcel copy and a raster has far fewer.
+        """
+        p = np.asarray(self.parent, np.int32)
+        while True:
+            q = p[p]
+            if np.array_equal(q, p):
+                return p
+            p = q
+
+    def roots(self, ids: np.ndarray, rows: int = 512) -> np.ndarray:
+        """Root of every id in ``ids`` (any shape), int32.
+
+        A lookup in ``root_table``, a 2-D ``ids`` in row blocks so the int64 index copy
+        ``take`` makes covers ``rows`` rows at a time. This was ``np.unique`` with
+        ``return_inverse``, a sort of the whole window per call.
+        """
+        table = self.root_table()
+        if ids.ndim != 2:
+            return np.take(table, ids)
+        out = np.empty(ids.shape, np.int32)
+        for r in range(0, ids.shape[0], rows):
+            out[r : r + rows] = np.take(table, ids[r : r + rows])
+        return out
 
 
 def run_windowed(
@@ -143,8 +163,11 @@ def run_windowed(
 def _relabel(out: np.ndarray, inst: _Instances, rows: int = 1024) -> None:
     """Replace each id in ``out`` by the rank of its root among the roots present."""
     strips = range(0, out.shape[0], rows)
-    ids = np.unique(np.concatenate([np.unique(out[r : r + rows]) for r in strips]))
-    roots = np.array([inst.find(int(i)) for i in ids], np.int64)
+    present = np.zeros(len(inst.parent), bool)
+    for r in range(0, out.shape[0], rows // 4):
+        present[out[r : r + rows // 4]] = True
+    ids = np.flatnonzero(present)  # the sorted ids in out, as np.unique gave them
+    roots = inst.root_table()[ids].astype(np.int64)
     lut = np.zeros(len(inst.parent), np.int32)
     lut[ids] = np.searchsorted(np.unique(roots), roots)
     for r in strips:
@@ -156,22 +179,41 @@ def _owned(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Per local label: owned by this window, touches a window edge, pixel count."""
     n = int(lab.max()) + 1
+    # window edges that are not raster edges
+    edges = (win.wr0 > 0, win.wr1 < shape[0], win.wc0 > 0, win.wc1 < shape[1])
+    try:
+        from fbp.core.fast_morph import owned_sums  # noqa: PLC0415  (optional extra)
+    except ImportError:
+        cnt, sr, sc, touch = _owned_sums_numpy(lab, n, edges)
+    else:
+        cnt, sr, sc, touch = owned_sums(lab, n, edges)
+    safe = np.maximum(cnt, 1)
+    cy = sr / safe + win.wr0
+    cx = sc / safe + win.wc0
+    own = (cnt > 0) & (cy >= win.r0) & (cy < win.r1) & (cx >= win.c0) & (cx < win.c1)
+    own[0] = False
+    return own, touch, cnt
+
+
+def _owned_sums_numpy(
+    lab: np.ndarray, n: int, edges: tuple[bool, bool, bool, bool]
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """``fast_morph.owned_sums`` without the fast backend (int64 and float64 copies)."""
     m = lab > 0
     idx = lab[m]
     rr, cc = np.nonzero(m)
-    cnt = np.bincount(idx, minlength=n)
-    safe = np.maximum(cnt, 1)
-    cy = np.bincount(idx, rr, n) / safe + win.wr0
-    cx = np.bincount(idx, cc, n) / safe + win.wc0
-    own = (cnt > 0) & (cy >= win.r0) & (cy < win.r1) & (cx >= win.c0) & (cx < win.c1)
-    own[0] = False
-    edge = np.zeros(lab.shape, bool)  # window edges that are not raster edges
-    edge[0, :] |= win.wr0 > 0
-    edge[-1, :] |= win.wr1 < shape[0]
-    edge[:, 0] |= win.wc0 > 0
-    edge[:, -1] |= win.wc1 < shape[1]
+    edge = np.zeros(lab.shape, bool)
+    edge[0, :] |= edges[0]
+    edge[-1, :] |= edges[1]
+    edge[:, 0] |= edges[2]
+    edge[:, -1] |= edges[3]
     touch = np.bincount(lab[edge & m], minlength=n) > 0
-    return own, touch, cnt
+    return (
+        np.bincount(idx, minlength=n),
+        np.bincount(idx, rr, n),
+        np.bincount(idx, cc, n),
+        touch,
+    )
 
 
 def _match(
@@ -186,9 +228,14 @@ def _match(
     gid = np.zeros(len(own), np.int64)
     hit = old > 0
     if hit.any():
-        pairs = np.stack([new[hit], inst.roots(old[hit])])
-        uniq, overlap = np.unique(pairs, axis=1, return_counts=True)
-        for (loc, g), ov in zip(uniq.T.tolist(), overlap.tolist(), strict=True):
+        # (local, root) pairs as one int64 key: sorted keys are the pairs in the
+        # lexicographic order np.unique(axis=1) gave, without its structured-array sort
+        loc_ids = new[hit].astype(np.int64)
+        root_ids = inst.roots(old[hit]).astype(np.int64)
+        span = int(np.max(root_ids)) + 1
+        keys, overlap = np.unique(loc_ids * span + root_ids, return_counts=True)
+        pairs = zip((keys // span).tolist(), (keys % span).tolist(), strict=True)
+        for (loc, g), ov in zip(pairs, overlap.tolist(), strict=True):
             root = inst.find(g)
             smaller = min(int(cnt[loc]), inst.area[root])
             if ov >= merge_frac * smaller and (touch[loc] or inst.touch[root]):
@@ -220,10 +267,11 @@ def _place(
     ] = True
     write = sel & ((cur == 0) | (cur == target) | in_core)
     changed = write & (cur != target)
-    for g, k in zip(
-        *np.unique(cur[changed & (cur > 0)], return_counts=True), strict=True
-    ):
-        inst.area[int(g)] -= int(k)
-    for g, k in zip(*np.unique(target[changed], return_counts=True), strict=True):
-        inst.area[int(g)] += int(k)
+    n = len(inst.parent)
+    lost = np.bincount(cur[changed & (cur > 0)], minlength=n)
+    for g in np.flatnonzero(lost).tolist():
+        inst.area[g] -= int(lost[g])
+    gained = np.bincount(target[changed], minlength=n)
+    for g in np.flatnonzero(gained).tolist():
+        inst.area[g] += int(gained[g])
     view[write] = target[write]
