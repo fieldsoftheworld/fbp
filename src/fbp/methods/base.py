@@ -6,7 +6,7 @@ from typing import Literal
 import numpy as np
 
 from fbp.core.postprocess import apply_post_steps, drop_low_field, foreground
-from fbp.core.regions import relabel_dense
+from fbp.core.regions import label_counts, relabel_dense
 
 Foreground = Literal["argmax", "not_background", "otsu"] | float
 
@@ -103,8 +103,8 @@ class Method:
         loose = self.split(loose_fg, seg, prob, context)
         if self.min_mean_field_probability:
             loose = drop_low_field(loose, prob[1], self.min_mean_field_probability)
-        area = np.bincount(loose.ravel())
-        covered = np.bincount(loose[inst > 0], minlength=len(area))
+        area = label_counts(loose)
+        covered = label_counts(np.where(inst > 0, loose, 0), len(area))
         adopt = covered < 0.5 * area
         adopt[0] = False
         if not adopt.any():

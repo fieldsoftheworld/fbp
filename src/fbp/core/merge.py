@@ -65,16 +65,15 @@ def merge_by_lines(
             uf.union(int(k // base), int(k % base))
     lut = np.array([uf.find(i) for i in range(int(inst.max()) + 1)], dtype=np.int32)
     merged = lut[inst]
-    p = np.pad(inst, 1)
-    nbm = lut[neighbours4(p, r, c)]
+    nbm = lut[neighbours4(np.pad(inst, 1), r, c)]
     mx = nbm.max(axis=1)
     cand = np.where(
         valid & (mx > 0) & ((nbm == mx[:, None]) | (nbm == 0)).all(axis=1), mx, 0
     )
-    cand_img = np.zeros_like(merged)
-    cand_img[r, c] = cand
-    q = np.pad(cand_img, 1)
+    q = np.zeros((merged.shape[0] + 2, merged.shape[1] + 2), merged.dtype)
+    q[r + 1, c + 1] = cand  # the candidate image, already padded by one pixel
     nbc = neighbours4(q, r, c)
+    del q
     conflict = ((nbc != 0) & (nbc != cand[:, None])).any(axis=1)
     keep_px = (cand > 0) & ~conflict
     merged[r[keep_px], c[keep_px]] = cand[keep_px]

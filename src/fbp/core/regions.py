@@ -25,13 +25,34 @@ def components(fg: np.ndarray) -> np.ndarray:
     return out.astype(np.int32, copy=False)
 
 
+def label_counts(lab: np.ndarray, n: int = 0) -> np.ndarray:
+    """Pixel count per label (``np.bincount``), in row blocks.
+
+    ``np.bincount`` first copies its input to int64, twice the size of an int32 label
+    image, so count block by block instead (integer sums, the same result).
+    """
+    flat = lab.reshape(-1, lab.shape[-1]) if lab.ndim > 1 else lab.reshape(1, -1)
+    out = np.zeros(max(n, int(lab.max(initial=0)) + 1), np.int64)
+    for r0 in range(0, flat.shape[0], 512):
+        out += np.bincount(flat[r0 : r0 + 512].ravel(), minlength=len(out))
+    return out
+
+
 def relabel_dense(lab: np.ndarray) -> np.ndarray:
     """Labels remapped to a dense 0..n range, preserving background."""
-    _, dense = np.unique(lab, return_inverse=True)
-    dense = dense.reshape(lab.shape).astype(np.int32, copy=False)
-    if lab.min() != 0:
-        dense += 1
-    return dense
+    if lab.size == 0 or int(lab.min()) < 0:
+        _, dense = np.unique(lab, return_inverse=True)
+        dense = dense.reshape(lab.shape).astype(np.int32, copy=False)
+        if lab.size and lab.min() != 0:
+            dense += 1
+        return dense
+    # same as the rank in np.unique(lab), without sorting the image
+    present = np.zeros(int(lab.max()) + 1, bool)
+    present[lab] = True
+    lut = (np.cumsum(present) - 1).astype(np.int32)
+    if not present[0]:
+        lut += 1
+    return lut[lab]
 
 
 def lines_from_labels(lab: np.ndarray, fg: np.ndarray) -> np.ndarray:
@@ -128,6 +149,8 @@ def watershed_regions(  # noqa: PLR0913  (keyword-only flags)
     z = np.zeros(fg.shape, dtype=np.int32)
     if not fg.any():
         return Regions(z, np.zeros(fg.shape, dtype=bool), z, 0, True)
+    if mode == "max" and backend == "fast" and h > 0:
+        return _watershed_regions_levels(surface, fg, h, lines)
     if mode == "max":
         hmax, ws = _morphology(backend)
         seed = surface * fg
@@ -146,5 +169,38 @@ def watershed_regions(  # noqa: PLR0913  (keyword-only flags)
         return Regions(components(fg), np.zeros(fg.shape, dtype=bool), markers, 0, True)
     labels = ws(flood_surface, markers=markers, mask=fg, watershed_line=lines)
     labels = labels.astype(np.int32, copy=False)
+    line_mask = (fg & (labels == 0)) if lines else np.zeros(fg.shape, dtype=bool)
+    return Regions(labels, line_mask, markers, int(n), False)
+
+
+def _watershed_regions_levels(
+    surface: np.ndarray, fg: np.ndarray, h: float, lines: bool
+) -> Regions:
+    """``watershed_regions(mode="max", backend="fast")`` on uint8 levels.
+
+    Same result as the float path, which builds ``surface * fg`` and ``-surface`` as
+    full float copies only to turn each back into levels; here each is converted in row
+    blocks straight from ``surface``.
+    """
+    from fbp.core.fast_morph import (  # noqa: PLC0415  (optional [fast] extra)
+        _to_levels,
+        h_levels,
+        h_maxima_levels,
+        watershed_levels,
+    )
+
+    seed = _to_levels(surface, "h_maxima input", mask=fg)
+    peaks = h_maxima_levels(seed, h_levels(h)).view(bool)
+    del seed
+    peaks &= fg
+    markers, n = ndi_label(peaks)
+    del peaks
+    markers = markers.astype(np.int32, copy=False)
+    if n == 0:
+        z = np.zeros(fg.shape, dtype=bool)
+        return Regions(components(fg), z, markers, 0, True)
+    cost = _to_levels(surface, "watershed input", 1.0, negate=True)
+    labels = watershed_levels(cost, markers, fg)
+    del cost
     line_mask = (fg & (labels == 0)) if lines else np.zeros(fg.shape, dtype=bool)
     return Regions(labels, line_mask, markers, int(n), False)
