@@ -101,6 +101,11 @@ of through full-size float copies, and its watershed queue holds only live entri
 On the 9,216 x 9,216 windows of tile `15TVG_0_0`, `FTW_2E` peaks at 4.1 GiB instead
 of 7.6 GiB in 0.2, with the same labels.
 
+`probabilities` can also be the uint8 rasters themselves, as a (3, H, W) `uint8` array
+of levels: fbp reads level `k` as probability `k / 255`. That gives the same labels as
+passing the float probabilities, and the input takes a quarter of the memory of
+float32 (`fast=True` rounds floats to these levels anyway).
+
 On the published probability rasters, `FTW_2E` reproduces the published raw outlines.
 It matches all 112 fields pixel for pixel on a 10 km window of tile `15TVG_0_0`
 (Iowa), and 647 of 648 fields (99.7% pixel for pixel) on tile `35MRT_0_0` (Rwanda).
