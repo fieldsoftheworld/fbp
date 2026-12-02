@@ -5,7 +5,12 @@ from typing import Literal
 
 import numpy as np
 
-from fbp.core.postprocess import apply_post_steps, drop_low_field, foreground
+from fbp.core.postprocess import (
+    apply_post_steps,
+    drop_low_field,
+    foreground,
+    levels_to_prob,
+)
 from fbp.core.regions import label_counts, relabel_dense
 
 Foreground = Literal["argmax", "not_background", "otsu"] | float
@@ -69,9 +74,13 @@ class Method:
         """Instance labels (int32, 0 = background) for ``seg`` and ``prob``.
 
         ``seg`` is the (H, W) class map and ``prob`` the (3, H, W) background, field,
-        and boundary probabilities.
+        and boundary probabilities. A ``uint8`` ``prob`` is read as levels of 1/255, the
+        encoding of the uint8 prediction rasters; it gives the same result as passing
+        those levels divided by 255 as floats, at a quarter of the memory of float32.
         """
-        if self.fast:
+        if prob.dtype == np.uint8:
+            prob = levels_to_prob(prob)
+        elif self.fast:
             from fbp.core.fast_morph import quantize_prob  # noqa: PLC0415  (optional [fast] extra)
 
             prob = quantize_prob(prob)

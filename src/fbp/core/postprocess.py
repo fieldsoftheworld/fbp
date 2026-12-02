@@ -7,6 +7,16 @@ from skimage.filters import threshold_otsu
 
 from fbp.core.regions import label_counts
 
+_LEVEL_PROB = (np.arange(256, dtype=np.float32) / 255).astype(np.float32)
+
+
+def levels_to_prob(levels: np.ndarray) -> np.ndarray:
+    """float32 probabilities ``k / 255`` from uint8 levels ``k``.
+
+    Equal, bit for bit, to ``quantize_prob`` of the same levels stored as floats.
+    """
+    return _LEVEL_PROB[levels]
+
 
 def foreground(seg: np.ndarray, prob: np.ndarray, rule: str | float) -> np.ndarray:
     """Foreground mask for a ``Method.foreground`` rule.

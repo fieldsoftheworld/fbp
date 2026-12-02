@@ -127,3 +127,24 @@ def test_end_to_end_matches_v021(
     want = method(seg, prob, pixel_area_m2=6.25)
     assert want.max() > 3  # the synthetic scene has several parcels
     assert np.array_equal(got, want)
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_uint8_levels_match_float_input(seed: int) -> None:
+    p16 = _prob(seed)
+    lv = np.rint(p16.astype(np.float32) * 255).astype(np.uint8)
+    assert np.array_equal(pp.levels_to_prob(lv), fm.quantize_prob(p16))
+    seg = lv.argmax(0).astype(np.uint8)
+    assert np.array_equal(seg, p16.argmax(0))
+    got = FTW_2E(seg, lv, pixel_area_m2=6.25)
+    assert got.max() > 3
+    assert np.array_equal(got, FTW_2E(seg, p16, pixel_area_m2=6.25))
+
+
+def test_uint8_levels_without_fast_backend() -> None:
+    p16 = _prob(1)
+    lv = np.rint(p16.astype(np.float32) * 255).astype(np.uint8)
+    seg = lv.argmax(0).astype(np.uint8)
+    slow = BoundaryVote(seed_depth=0.05, min_line_support=0.3)
+    want = slow(seg, pp.levels_to_prob(lv), pixel_area_m2=6.25)
+    assert np.array_equal(slow(seg, lv, pixel_area_m2=6.25), want)
