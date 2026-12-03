@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ftw-fbp"
-version = "0.3.0"
+version = "0.4.0"
 description = "Field boundary prediction post-processing algorithms"
 readme = "README.md"
 license = "MIT"
