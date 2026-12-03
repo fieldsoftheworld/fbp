@@ -125,7 +125,11 @@ from fbp.core.zonal import Stat, label_stats, pack_layers
 
 layers = pack_layers(((slope_12x, 12), (water_12x.astype(np.float32), 12)))
 count, sums = label_stats(
-    labels, n, fine=scores_u8, fine_div=255.0, layers=layers,
+    labels,
+    n,
+    fine=scores_u8,
+    fine_div=255.0,
+    layers=layers,
     stats=(Stat(0), Stat(0, "gt", 30), Stat(1)),  # slope sum, steep pixels, water
 )
 ```
