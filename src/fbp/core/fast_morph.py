@@ -321,3 +321,37 @@ def label_sums(
     count = np.zeros(n, np.int64)
     _label_sums_kernel(np.atleast_2d(inst), np.atleast_2d(w), total, count)
     return total, count
+
+
+@njit(cache=True)
+def _owned_kernel(lab, edges, cnt, sr, sc, touch):  # noqa: ANN001, ANN202, PLR0913, PLR0917
+    h, w = lab.shape
+    top, bottom, left, right = edges
+    for i in range(h):
+        row_edge = (top and i == 0) or (bottom and i == h - 1)
+        for j in range(w):
+            k = lab[i, j]
+            if k <= 0:
+                continue
+            cnt[k] += 1
+            sr[k] += i
+            sc[k] += j
+            if row_edge or (left and j == 0) or (right and j == w - 1):
+                touch[k] = True
+
+
+def owned_sums(
+    lab: np.ndarray, n: int, edges: tuple[bool, bool, bool, bool]
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Per label ``0..n-1``: pixel count, row and column sums, and edge contact.
+
+    ``edges`` says which of the top, bottom, left and right rows/columns count. One pass
+    with no copies; the float64 sums add each label's pixels in scan order, as
+    ``np.bincount`` does.
+    """
+    cnt = np.zeros(n, np.int64)
+    sr = np.zeros(n, np.float64)
+    sc = np.zeros(n, np.float64)
+    touch = np.zeros(n, np.bool_)
+    _owned_kernel(lab, np.array(edges, np.bool_), cnt, sr, sc, touch)
+    return cnt, sr, sc, touch
