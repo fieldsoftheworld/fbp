@@ -32,15 +32,16 @@ def warmup(prob_dtype: type | np.dtype = np.uint8) -> None:
 
     # Whole windows (C-contiguous) and crops of them (strided) are separate signatures.
     n = int(inst.max()) + 1
-    pf = prob[1]
+    pf, packed = prob[1], pack_layers(((np.zeros((6, 6), np.float32), 16),))
     for lab in (inst[:, :80].copy(), inst[:, :80]):
         for w in (pf[:, :80].copy(), pf[:, :80]):
             label_sums(lab, w, n)
-        label_stats(
-            lab,
-            n,
-            fine=u8[:, :, :80],
-            fine_div=255.0,
-            layers=pack_layers(((np.zeros((6, 6), np.float32), 16),)),
-            stats=(Stat(0), Stat(0, "gt", 0.0, nan_to_num=True)),
-        )
+        for fine in (u8[:, :, :80].copy(), u8[:, :, :80]):
+            label_stats(
+                lab,
+                n,
+                fine=fine,
+                fine_div=255.0,
+                layers=packed,
+                stats=(Stat(0), Stat(0, "gt", 0.0, nan_to_num=True)),
+            )
