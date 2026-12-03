@@ -106,6 +106,34 @@ of levels: fbp reads level `k` as probability `k / 255`. That gives the same lab
 passing the float probabilities, and the input takes a quarter of the memory of
 float32 (`fast=True` rounds floats to these levels anyway).
 
+Pipelines that run tiles in a pool of worker processes should call `fbp.warmup()` in
+the parent first. It compiles the numba kernels into numba's disk cache, so each
+worker loads them instead of compiling inside its first window, which otherwise
+leaves that window's memory resident for the rest of the worker's life (8.8 GB
+instead of 5.0 GB peak on one tile). Pass the dtype of your probabilities, e.g.
+`fbp.warmup(np.uint8)`.
+
+`fbp.core.zonal.label_stats` computes per-field attributes over the labels in one
+pass with no per-pixel copies: pixel count, row and column sums for the centroid,
+sums of a full-resolution stack such as the uint8 scores, and sums or threshold
+counts of coarser rasters such as slope or a water mask, read at an integer grid
+factor. The sums equal `np.bincount` to the bit.
+
+```python
+import numpy as np
+from fbp.core.zonal import Stat, label_stats, pack_layers
+
+layers = pack_layers(((slope_12x, 12), (water_12x.astype(np.float32), 12)))
+count, sums = label_stats(
+    labels,
+    n,
+    fine=scores_u8,
+    fine_div=255.0,
+    layers=layers,
+    stats=(Stat(0), Stat(0, "gt", 30), Stat(1)),  # slope sum, steep pixels, water
+)
+```
+
 On the published probability rasters, `FTW_2E` reproduces the published raw outlines.
 It matches all 112 fields pixel for pixel on a 10 km window of tile `15TVG_0_0`
 (Iowa), and 647 of 648 fields (99.7% pixel for pixel) on tile `35MRT_0_0` (Rwanda).

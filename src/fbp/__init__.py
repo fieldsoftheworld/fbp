@@ -1,5 +1,6 @@
 """Field boundary prediction post-processing algorithms."""
 
+from fbp._warmup import warmup
 from fbp.methods import (
     FTW_2E,
     BoundaryVote,
@@ -32,4 +33,5 @@ __all__ = [
     "UltrametricContours",
     "ftp_pipeline",
     "run_windowed",
+    "warmup",
 ]
